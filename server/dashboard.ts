@@ -1,8 +1,10 @@
+import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { card, project, type Dashboard } from "../shared/dashboard";
+import { ttv3 } from "./ttv3-api";
 
 const DONE_WINDOW_DAYS = 14;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -15,8 +17,23 @@ export function kstIso(at: Date) {
   return new Date(at.getTime() + KST_OFFSET_MS).toISOString().slice(0, 19) + "+09:00";
 }
 
-/** Reads the TT v3 database read-only. It never writes; card edits stay in the TT v3 screen and its API. */
+/** On the TT v3 Mac, reads the database read-only; on other Macs (no database file), reads GET /api/state. */
 export async function readDashboard(path = defaultDbPath(), at = new Date()): Promise<Omit<Dashboard, "links">> {
+  if (!process.env.TT_V3_DB && !existsSync(path)) return readViaApi(at);
+  return readDatabase(path, at);
+}
+
+async function readViaApi(at: Date): Promise<Omit<Dashboard, "links">> {
+  const state = await ttv3<{ doneWindowDays: number; projects: unknown[]; cards: (Record<string, unknown> & { body?: string })[] }>("GET", "/api/state");
+  return {
+    readAt: kstIso(at),
+    doneWindowDays: state.doneWindowDays,
+    projects: state.projects.map((p) => project.parse(p)),
+    cards: state.cards.map(({ body, ...c }) => card.parse({ ...c, hasBody: Boolean(body) })),
+  };
+}
+
+async function readDatabase(path: string, at: Date): Promise<Omit<Dashboard, "links">> {
   await stat(path).catch((cause: NodeJS.ErrnoException) => {
     throw new Error(
       cause.code === "ENOENT"

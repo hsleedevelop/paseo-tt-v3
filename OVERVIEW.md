@@ -10,4 +10,6 @@ A card can be linked to one Paseo workspace: an existing one, or a new one made 
 
 The dashboard reads `~/Library/Application Support/hs-tt-v3/data/tt.sqlite3` read-only, or the path in the daemon's `TT_V3_DB` environment variable. Every change goes through the TT v3 API at `127.0.0.1:18770`, so TT v3 validates it. The plugin sends the `Tailscale-User-Login` header with the allowed login read from `~/Library/LaunchAgents/com.hsonpro.hs-tt-v3.plist` (`HS_TT_V3_ALLOWED_LOGIN`). TT v3 normally gets that login from Tailscale; through this plugin the only identity check is Paseo pairing, so any client paired with the daemon can read, add, edit and delete cards and projects. Card bodies reach the client only when a card is opened for editing.
 
+On another Mac in the same tailnet, where TT v3 is not installed, the plugin reads and writes through TT v3's Tailscale address (`hslees-macbook-pro.tail0e1250.ts.net:8448`) instead. Tailscale adds that device's own login, so TT v3 checks the real identity. Links stay per daemon.
+
 Requires Paseo 0.21.0 or later and a daemon running Node 24 or later (`node:sqlite`). It reads database `user_version` 1 and stops with a message if that changes.

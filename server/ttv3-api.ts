@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -38,20 +39,33 @@ async function allowedLogin(plist = PLIST) {
   throw new Error("TT v3 LaunchAgent에서 허용 로그인을 읽지 못했습니다.");
 }
 
+/** TT v3 through Tailscale Serve, for daemons on other Macs in the tailnet. */
+export const TT_V3_REMOTE = "https://hslees-macbook-pro.tail0e1250.ts.net:8448";
+
 /**
- * Calls the TT v3 API so its validation and project rules apply to every write.
- * TT_V3_URL points at a preview server for local checks; previews reject any login header.
+ * Where this daemon reaches TT v3:
+ * - TT_V3_URL: a preview server for local checks, or any explicit endpoint. No login header.
+ * - the TT v3 Mac (its LaunchAgent exists): 127.0.0.1:18770 with the allowed login from the plist.
+ * - any other Mac: TT_V3_REMOTE. Tailscale Serve adds the calling device's own login, so TT v3
+ *   checks the real identity and no header is sent.
  */
+export function endpoint(): { base: string; local: boolean } {
+  if (process.env.TT_V3_URL) return { base: process.env.TT_V3_URL, local: false };
+  if (existsSync(PLIST)) return { base: "http://127.0.0.1:18770", local: true };
+  return { base: TT_V3_REMOTE, local: false };
+}
+
+/** Calls the TT v3 API so its validation and project rules apply to every write. */
 export async function ttv3<T = Record<string, unknown>>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
-  const preview = process.env.TT_V3_URL;
+  const { base, local } = endpoint();
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (!preview) headers["Tailscale-User-Login"] = await allowedLogin();
+  if (local) headers["Tailscale-User-Login"] = await allowedLogin();
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 5000);
+  const timer = setTimeout(() => abort.abort(), local ? 5000 : 10000);
   let response: Response;
   try {
-    response = await fetch(`${preview || "http://127.0.0.1:18770"}${path}`, {
+    response = await fetch(`${base}${path}`, {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: abort.signal,
     });
   } catch (cause) {
