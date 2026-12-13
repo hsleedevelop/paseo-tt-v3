@@ -1,0 +1,9 @@
+{
+  "id": "tt-v3",
+  "name": "TT v3",
+  "description": "Dashboard and editor for the hs-apps TT v3 to-do list, with cards linked to Paseo workspaces to start tasks.",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.21.0"
+  }
+}
